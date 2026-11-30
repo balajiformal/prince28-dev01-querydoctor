@@ -320,3 +320,72 @@ Smoke test passed
   `tests/unit/conftest.py` took precedence over `tests/conftest.py` in pytest, so adding `FakeQueue` and `FakeIngestRepo` only to `tests/conftest.py` would miss unit tests; mirrored the overrides and `admin_token` in `tests/unit/conftest.py` so all 128 unit tests pass.
 - Queue health endpoint (`GET /v1/ingest/stats`): added `IngestRepository.stats()` and `GET /v1/ingest/stats` returning status counts across all jobs and `oldest_queued_seconds`, covered by 2 unit tests (`test_ingest_stats_when_queue_is_empty`, `test_ingest_stats_reports_counts_and_oldest_queued_age`).
 - Hand-checked extracted records in Neon against source pages: `wal-configuration.html` ("28.5. WAL Configuration") and `runtime-config-resource.html` ("19.4. Resource Consumption") accurately extracted `chapter`, `config_param` (`checkpoint_timeout`, `max_wal_size`, `shared_buffers`, `work_mem`), and `sql_command` (`CHECKPOINT`), while `year` is `null` because official PostgreSQL `/docs/current/` HTML pages omit a publication year in the body.
+
+## D11 · Chunking: two strategies
+
+<!-- chunks:start -->
+| | fixed | structure |
+|---|---|---|
+| Documents | 444 | 444 |
+| Chunks | 8,360 | 8,560 |
+| Parents (bigger context) | 0 | 2,695 |
+| Tokens in all chunks | 3,225,103 | 2,764,234 |
+| Smallest | 13 | 6 |
+| 10% are below | 381 | 205 |
+| Median | 397 | 350 |
+| 90% are below | 399 | 397 |
+| Largest | 400 | 452 |
+| Tiny (under 20 tokens) | 8 | 25 |
+| Over the limit | 0 | 453 |
+| Exact duplicates | 0 | 5 |
+| Document with most chunks | This is a comment (4%) | This is a comment (4%) |
+| of kind `code` | 0 | 8 |
+| of kind `list` | 0 | 6 |
+| of kind `text` | 8,360 | 8,546 |
+
+Chunk limit: 400 tokens. Histogram (tokens: chunks):
+
+```
+fixed
+       0-49                                10
+      50-99                                40
+    100-199                                128
+    200-299 #                              139
+    300-399 ############################## 8025
+    400-599                                18
+    600-999                                0
+      1000+                                0
+structure
+       0-49                                68
+      50-99 #                              185
+    100-199 ###                            547
+    200-299 ########                       1528
+    300-399 ############################## 5684
+    400-599 ###                            548
+    600-999                                0
+      1000+                                0
+```
+<!-- chunks:end -->
+
+### D11 · My decision
+Spot checks (5 per strategy, seed 11). For each: could it answer a question on its own?
+
+| # | Strategy | Document, page | Tokens | Makes sense alone? | Problem (cut table, mid-sentence, no section…) |
+|---|---|---|---|---|---|
+| 1 | structure | Allow the user "foo"... (high-availability), page 11 | 398 | Yes | Complete `<sect2>` block on `pg_ctl promote` & primary setup |
+| 2 | structure | `doc/src/sgml/ref/set_transaction.sgml`, page 2 | 308 | Yes | Whole `<varlistentry>` for `SERIALIZABLE` isolation |
+| 3 | structure | `doc/src/sgml/ref/start_transaction.sgml`, page 1 | 372 | Yes | Complete command synopsis and description |
+| 4 | structure | `sysctl -w vm.nr_hugepages=3170` (runtime), page 11 | 404 | Yes | Kept whole `<sect2>` connection failure paragraph uncut |
+| 5 | structure | `doc/src/sgml/typeconv.sgml`, page 11 | 368 | Yes | Whole `<step>` cast conversion explanation |
+| 6 | fixed | `doc/src/sgml/indices.sgml`, page 2 | 386 | Partial | Starts mid-sentence ("that is not volatile...") |
+| 7 | fixed | `doc/src/sgml/rules.sgml`, page 29 | 399 | Partial | Starts mid-expression (`phone_number WHERE...`), cuts paragraph |
+| 8 | fixed | `doc/src/sgml/rules.sgml`, page 34 | 326 | Partial | Starts mid-sentence ("rule will still be faster...") and cuts summary |
+| 9 | fixed | `doc/src/sgml/spi.sgml`, page 21 | 363 | Partial | Starts mid-tag (`ara>`), cuts `<varlistentry>` and Return Value |
+| 10 | fixed | `doc/src/sgml/xfunc.sgml`, page 39 | 399 | Partial | Starts mid-sentence ("that compiles and works...") |
+
+- The chunk that holds the answer to my question 1 ("What is the difference between a B-tree and a GIN index?"): structure chunk `8` (page `1`, `WAL Configuration`), fixed chunk `11789` (`doc/src/sgml/catalogs.sgml`, page `39`). I would rather show the model the `structure` chunk because it keeps paragraphs/sections intact without starting mid-sentence or mid-XML tag.
+- I chose the `structure` strategy because it produced `8,560` chunks with `2,695` parent chunks for small-to-big context (median `350` tokens vs `397` for `fixed`), kept `8` code blocks and `6` lists intact, and none of the 5 `structure` spot checks started mid-tag or mid-sentence whereas all 5 `fixed` spot checks started mid-sentence or mid-tag (`ara>`).
+- Chunk size: `400` tokens, because it fits one complete PostgreSQL documentation section/synopsis (`median 350`, `p90 397`) while leaving headroom for `1,200`-token parents.
+
+### One thing that went wrong today, and how I fixed it
+  Both `tests/conftest.py` and `tests/unit/conftest.py` existed from earlier days, which Week 3 warns causes `tests/unit/conftest.py` to win; removed `tests/unit/conftest.py` via `git rm -f` so all 144 unit tests share the single `tests/conftest.py` layout.
