@@ -1,0 +1,10 @@
+{"q": "What is the difference between a B-tree and a GIN index?", "expect": [{"doc": "indexes"}, {"doc": "indices"}]}
+{"q": "What does 'Rows Removed by Filter' mean in EXPLAIN ANALYZE?", "expect": [{"doc": "using-explain"}, {"doc": "perform"}]}
+{"q": "What does the work_mem setting control?", "expect": [{"doc": "runtime-config-resource"}, {"doc": "config"}]}
+{"q": "My orders table has 50 million rows on Postgres 15 and this query does a sequential scan (plan pasted). Why, and which index would fix it?", "expect": [{"doc": "using-explain"}, {"doc": "perform"}]}
+{"q": "Compare how VACUUM and autovacuum behave in Postgres 13 and Postgres 16.", "expect": [{"doc": "routine-vacuuming"}, {"doc": "maintenance"}]}
+{"q": "Why is our production database slow right now?", "expect": []}
+{"q": "Why does JIT compilation add 250ms of overhead to a fast OLTP query plan in PostgreSQL 14, and how should jit_above_cost or jit be adjusted?", "expect": [{"doc": "jit-decision"}, {"doc": "jit"}]}
+{"q": "How does max_parallel_workers_per_gather coordinate parallel workers during a Gather Merge scan in PostgreSQL 16, and what prevents worker spawn?", "expect": [{"doc": "how-parallel-query-works"}, {"doc": "parallel"}]}
+{"q": "How does run-time partition pruning behave with parameterized prepared statements on declaratively partitioned tables in PostgreSQL 17?", "expect": [{"doc": "ddl-partitioning"}, {"doc": "ddl"}]}
+{"q": "What formula should be used to configure max_wal_size and checkpoint_completion_target in PostgreSQL 15 to smooth out I/O spikes during high write throughput?", "expect": [{"doc": "wal-configuration"}, {"doc": "wal"}]}

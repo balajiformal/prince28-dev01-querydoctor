@@ -41,3 +41,20 @@ Assumptions: 4 characters per token, 400-token chunks, 768-dimension embeddings 
    Characters per token (currently assumed at 4); on Day 8 we will tokenize with tiktoken/cl100k_base to get exact token counts.
 4. What changes if the corpus grows 10 times?
    Storage will grow to ~500 MB, approaching free-tier limits, requiring Neon compute/storage scale-up or vector indexing via HNSW with half-precision fp16.
+
+## Vectors (Day 12)
+
+<!-- vectors:start -->
+Measured today: 8,560 chunks from 4,827 pages = 1.8 chunks per page, 2,764,234 tokens.
+
+| | Today | Full target (5,000 pages) |
+|---|---|---|
+| Chunks | 8,560 | 8,867 |
+| Vectors at 768 numbers | 26.3 MB | 27.2 MB |
+| The same at 3072 numbers | 105.2 MB | 109.0 MB |
+| The same at 256 numbers | 8.8 MB | 9.1 MB |
+| Embedding everything once, list price | Rs 39.39 | Rs 40.80 |
+
+Rule: memory = chunks x numbers per vector x 4 bytes. Allow the same again for the index.
+For 1,000,000 chunks at 768 numbers: 3.1 GB of vectors.
+<!-- vectors:end -->
