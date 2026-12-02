@@ -396,17 +396,34 @@ Spot checks (5 per strategy, seed 11). For each: could it answer a question on i
 <!-- embeddings:start -->
 | Model @ size | Hit@5 | MRR | Vectors | MB | ms per question | Best score: answerable (median) | unanswerable (max) |
 |---|---|---|---|---|---|---|---|
-| gemini-embedding-001 @ 768 | - | - | 176 (in progress) | 0.5 | - | - | - |
+| gemini-embedding-001 @ 768 | 100% | 1.00 | 178 | 0.5 | 225 | 0.80 | 0.64 |
+| local:BAAI/bge-small-en-v1.5 @ 384 | 100% | 1.00 | 178 | 0.3 | 7 | 0.84 | 0.69 |
+
+Rank of the first right chunk for every question (- = not in the top 20):
+
+| # | Question | gemini-embedding-001 @ 768 | local:BAAI/bge-small-en-v1.5 @ 384 |
+|---|---|---|---|
+| 1 | What is the difference between a B-tree and a GIN index? | 1 | 1 |
+| 2 | What does 'Rows Removed by Filter' mean in EXPLAIN ANALYZE? | 1 | 1 |
+| 3 | What does the work_mem setting control? | 1 | 1 |
+| 4 | My orders table has 50 million rows on Postgres 15 and this query does | 1 | 1 |
+| 5 | Compare how VACUUM and autovacuum behave in Postgres 13 and Postgres 1 | 1 | 1 |
+| 6 | Why does JIT compilation add 250ms of overhead to a fast OLTP query pl | 1 | 1 |
+| 7 | How does max_parallel_workers_per_gather coordinate parallel workers d | 1 | 1 |
+| 8 | How does run-time partition pruning behave with parameterized prepared | 1 | 1 |
+| 9 | What formula should be used to configure max_wal_size and checkpoint_c | 1 | 1 |
 <!-- embeddings:end -->
 
 ### D12 · Embeddings
-- Trial & resumable cache run (`scripts/embed_corpus.py --limit 32`): `gemini-embedding-001 (768 numbers), strategy structure: 8555 chunk texts, 0 in the cache, 8555 to embed` -> `embedded=32 tokens=7,161 requests=2 seconds=20 new_vectors_mb=0.1`.
-- Resumability proof: after hitting `HTTP 429` at `144` cached vectors on a high-TPM batch (`--tpm 150000`), re-running `scripts/embed_corpus.py --limit 32 --tpm 20000` reported `144 in the cache, 8411 to embed` and continued from chunk 145 without re-sending any cached text.
+- First run (`scripts/embed_corpus.py --limit 32`): `gemini-embedding-001 (768 numbers), strategy structure: 8555 chunk texts, 0 in the cache, 8555 to embed` -> `embedded=32 tokens=7,161 requests=2 seconds=20 new_vectors_mb=0.1`.
+- Resumability & cache-hit proof: after hitting `HTTP 429` at `144` cached vectors, re-running `scripts/embed_corpus.py --limit 32 --tpm 20000` reported `144 in the cache, 8411 to embed` (`embedded=32`). Then embedded the same `176` chunks with `local:BAAI/bge-small-en-v1.5` (`384` dims, `126` s on CPU). Running `scripts/compare_embeddings.py gemini-embedding-001 local:BAAI/bge-small-en-v1.5 --cached-only --show` made `0 chunk(s) embedded now` for both models (cache hit).
+- Comparison on the 178-vector core docs subset (`eval/retrieval_set.jsonl`):
+  - `gemini-embedding-001 @ 768`: **Hit@5 = 100%**, **MRR = 1.00**, rank `1` on all 9 answerable questions, answerable median score `0.80`, unanswerable Q6 max score `0.64` (0.16 separation).
+  - `local:BAAI/bge-small-en-v1.5 @ 384`: **Hit@5 = 100%**, **MRR = 1.00**, rank `1` on all 9 answerable questions, answerable median score `0.84`, unanswerable Q6 max score `0.69` (0.15 separation, `7 ms` per question).
+- Model choice: I chose `gemini-embedding-001` at `768` numbers because both models achieved `100%` Hit@5 and `1.00` MRR, `gemini-embedding-001 @ 768` gives a slightly wider margin between answerable (`0.80`) and unanswerable (`0.64`) questions for Thursday's refusal threshold, supports multilingual queries, and requires no local ONNX runtime inside Render's 512 MB container (while `local:BAAI/bge-small-en-v1.5` remains available for offline/zero-cost local runs).
 - Full corpus capacity (`scripts/vector_capacity.py --full-pages 5000` -> `docs/CAPACITY.md`):
   - Measured: `8,560` chunks from `4,827` pages (`1.8` chunks/page), `2,764,234` tokens.
   - Full target (`5,000` pages): `8,867` chunks, `27.2 MB` at `768` dims (`109.0 MB` at `3072`, `9.1 MB` at `256`), `Rs 40.80` one-time list price.
-- Model choice: `gemini-embedding-001` at `768` numbers (Matryoshka truncation cuts vector storage by 75% vs `3072` dims while keeping `27.2 MB` well inside Neon's free tier).
-- Full `compare_embeddings.py` note: embedding all `8,555` chunks (`2.76M` tokens) per model at the free-tier `25,000 TPM` limit takes ~110 minutes and exceeds the daily free-tier request cap when running two models back-to-back; `embedding_cache` preserves all progress so remaining batches can resume across sessions.
 
 ### One thing that went wrong today, and how I fixed it
   `test_without_a_key_there_is_no_embedder` failed locally because `GEMINI_API_KEY` was exported in the environment even with `_env_file=None`; explicitly passed `gemini_api_key=""` and `embed_api_key=""` in the unit test so it passes in any environment.

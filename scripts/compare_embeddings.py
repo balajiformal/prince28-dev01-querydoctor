@@ -71,9 +71,15 @@ async def run_model(session, settings, spec: str, cases, args) -> dict:
     if embedder is None:
         raise EmbeddingError("no GEMINI_API_KEY (or EMBED_API_KEY) in .env")
     strategy = settings.chunk_strategy
-    made = await embed_chunks(
-        session, embedder, strategy, batch=settings.embed_batch, pace=TokenPace(settings.embed_tpm)
-    )
+    made = {"embedded": 0}
+    if not args.cached_only:
+        made = await embed_chunks(
+            session,
+            embedder,
+            strategy,
+            batch=settings.embed_batch,
+            pace=TokenPace(settings.embed_tpm),
+        )
     rows = await load_vectors(session, embedder, strategy)
     started = time.perf_counter()
     questions = await embedder.embed([case.q for case in cases], query=True)
@@ -174,6 +180,9 @@ def main() -> int:
     parser.add_argument("--set", default="eval/retrieval_set.jsonl")
     parser.add_argument("--k", type=int, default=5)
     parser.add_argument("--show", action="store_true", help="print the top chunks per question")
+    parser.add_argument(
+        "--cached-only", action="store_true", help="evaluate using already-cached vectors only"
+    )
     parser.add_argument("--notes", default="NOTES.md")
     return asyncio.run(main_async(parser.parse_args()))
 
